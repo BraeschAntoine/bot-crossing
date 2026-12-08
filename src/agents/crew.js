@@ -56,6 +56,8 @@ const CLIP = {
   wave: { name: 'Waving', loop: true },
   sitDown: { name: 'Sit_Floor_Down', loop: false },
   sit: { name: 'Sit_Floor_Idle', loop: true },
+  // Sat on the ground, head nodding as it dozes — a dwarf whose turn is done, waiting on you.
+  nap: { name: 'Sit_Floor_Idle', loop: true, tweak: 'nap' },
   standUp: { name: 'Sit_Floor_StandUp', loop: false },
   hit: { name: 'Hit_A', loop: true },
   spawn: { name: 'Spawn_Ground', loop: false },
@@ -76,6 +78,9 @@ const CLIP = {
  * shoulder), `offset` turns the bone by a fixed Euler on top of whatever the clip does (an
  * arm held up through an idle), and `ramp` fades that offset in over the first so many
  * seconds — or out, with a negative ramp — which is what turns a held pose into a raise.
+ * `nod` swings the bone about a local axis, `cycles` times over the clip, by up to `amp`
+ * radians: a whole number of cycles, so the loop still meets itself. Only for a track with a
+ * key every frame or so — the swing is written into the keys there are, not between them.
  */
 export const TWEAKS = {
   work: {
@@ -88,6 +93,10 @@ export const TWEAKS = {
     'upperarm.l': { offset: [3.09, 0.53, -0.96] },
     'lowerarm.l': { offset: [-0.54, 0.89, 0.92] },
   },
+}
+// Dozing: the head droops slowly and comes back up, twice over the four-second sit.
+TWEAKS.nap = {
+  head: { nod: { axis: [1, 0, 0], amp: 0.32, cycles: 2 } },
 }
 // The raise and the lower are the held pose, ramped.
 TWEAKS.phoneUp = Object.fromEntries(Object.entries(TWEAKS.phone).map(([k, v]) => [k, { ...v, ramp: 0.45 }]))
@@ -107,6 +116,8 @@ function tweakClip(clip, table, key) {
   const d2 = new THREE.Quaternion()
   const off = new THREE.Quaternion()
   const off2 = new THREE.Quaternion()
+  const nodQ = new THREE.Quaternion()
+  const nodAxis = new THREE.Vector3()
   const tracks = clip.tracks.map((track) => {
     if (!track.name.endsWith('.quaternion')) return track
     const bone = track.name.slice(0, -'.quaternion'.length)
@@ -149,6 +160,13 @@ function tweakClip(clip, table, key) {
         }
         off2.slerpQuaternions(id, off, f)
         q.multiply(off2)
+      }
+      if (t.nod) {
+        // 0 at both ends of the clip, so the loop is seamless; squared, so the head lingers
+        // low and lifts a little quicker — a doze rather than a metronome.
+        const s = 0.5 - 0.5 * Math.cos((2 * Math.PI * t.nod.cycles * times[k]) / clip.duration)
+        nodQ.setFromAxisAngle(nodAxis.fromArray(t.nod.axis), t.nod.amp * s * s)
+        q.multiply(nodQ)
       }
       q.toArray(values, i)
     }

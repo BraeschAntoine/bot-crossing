@@ -1448,7 +1448,10 @@ export class Astronauts {
           } else key = 'work'
           break
         case 'waiting':
-          key = 'wave'
+          // A dwarf whose turn is simply done sits down and dozes; one with a question for
+          // you stays on its feet, waving, because that one wants you now.
+          if (this._napping(agent)) key = agent.clipKey === 'nap' || agent.clipKey === 'sit' ? 'nap' : 'sitDown'
+          else key = 'wave'
           break
         case 'blocked':
           key = 'hit'
@@ -1459,7 +1462,7 @@ export class Astronauts {
         // Sitting down is a one-shot that hands over to the loop when it finishes, so an
         // agent that has just nodded off lowers itself rather than snapping into a sit.
         case 'sleeping':
-          key = agent.clipKey === 'sit' ? 'sit' : 'sitDown'
+          key = agent.clipKey === 'sit' || agent.clipKey === 'nap' ? 'sit' : 'sitDown'
           break
         default:
           key = 'idle'
@@ -1483,12 +1486,18 @@ export class Astronauts {
     agent.clipTime += dt * anim * rate
 
     if (key === 'sitDown' && agent.clipTime >= clip.duration) {
-      agent.clipKey = 'sit'
+      const loop = this._napping(agent) && rig.clips.nap ? 'nap' : 'sit'
+      agent.clipKey = loop
       agent.clipTime = 0
-      agent.frame = frameFor(rig.clips.sit, 0)
+      agent.frame = frameFor(rig.clips[loop], 0)
       return
     }
     agent.frame = frameFor(clip, agent.clipTime)
+  }
+
+  /** A dwarf waiting on you with nothing to ask: it sits and dozes rather than waving. */
+  _napping(agent) {
+    return this.dwarf && agent.status === 'waiting' && !agent.thread?.asking
   }
 
   // ── writing the instance buffers ────────────────────────────────────────────────────
