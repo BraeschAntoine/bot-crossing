@@ -56,7 +56,7 @@ const CLIP = {
   wave: { name: 'Waving', loop: true },
   sitDown: { name: 'Sit_Floor_Down', loop: false },
   sit: { name: 'Sit_Floor_Idle', loop: true },
-  // Sat on the ground, head nodding as it dozes — a dwarf whose turn is done, waiting on you.
+  // Sat on the ground, head nodding as it dozes — a turn done, waiting on you.
   nap: { name: 'Sit_Floor_Idle', loop: true, tweak: 'nap' },
   standUp: { name: 'Sit_Floor_StandUp', loop: false },
   hit: { name: 'Hit_A', loop: true },

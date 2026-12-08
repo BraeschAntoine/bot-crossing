@@ -1448,7 +1448,7 @@ export class Astronauts {
           } else key = 'work'
           break
         case 'waiting':
-          // A dwarf whose turn is simply done sits down and dozes; one with a question for
+          // A crew member whose turn is simply done sits down and dozes; one with a question for
           // you stays on its feet, waving, because that one wants you now.
           if (this._napping(agent)) key = agent.clipKey === 'nap' || agent.clipKey === 'sit' ? 'nap' : 'sitDown'
           else key = 'wave'
@@ -1495,9 +1495,9 @@ export class Astronauts {
     agent.frame = frameFor(clip, agent.clipTime)
   }
 
-  /** A dwarf waiting on you with nothing to ask: it sits and dozes rather than waving. */
+  /** Waiting on you with nothing to ask: it sits and dozes rather than waving. Same for every crew. */
   _napping(agent) {
-    return this.dwarf && agent.status === 'waiting' && !agent.thread?.asking
+    return agent.status === 'waiting' && !agent.thread?.asking
   }
 
   // ── writing the instance buffers ────────────────────────────────────────────────────

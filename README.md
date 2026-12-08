@@ -677,7 +677,8 @@ its plot walks rather than hammering while it slides:
 | Behaviour | Clip |
 | --- | --- |
 | Running now | `Hammering` |
-| Waiting on you | `Waving` |
+| Asking you a question | `Waving` |
+| Turn done, waiting on you | `Sit_Floor_Down` → `Sit_Floor_Idle`, head nodding as it dozes |
 | Errored | `Hit_A` |
 | PR merged | `Cheering` |
 | Nothing for three days | `Sit_Floor_Down` → `Sit_Floor_Idle`, and then it holds still |
