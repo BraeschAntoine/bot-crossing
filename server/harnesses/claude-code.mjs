@@ -351,6 +351,10 @@ const TAIL_BYTES = 64 * 1024
  * the message *called* is the half worth testing.
  *
  * Only threads that could plausibly be running pay for this, so it costs one small read each.
+ *
+ * The answer says which kind of waiting it is: `'question'` when the model asked you something
+ * with AskUserQuestion, `'turn'` when it simply finished and the next prompt is yours, false
+ * when it is not waiting at all.
  */
 async function awaitingReply(file) {
   let records
@@ -369,8 +373,8 @@ async function awaitingReply(file) {
     const calls = Array.isArray(content) ? content.filter((c) => c?.type === 'tool_use') : []
     // A question put to you is a tool call whose result is your answer. With no user record
     // after it (the loop has already returned on one), it is still on screen, unanswered.
-    if (calls.some((c) => c.name === 'AskUserQuestion')) return true
-    return !calls.length && r.message?.stop_reason !== 'tool_use'
+    if (calls.some((c) => c.name === 'AskUserQuestion')) return 'question'
+    return !calls.length && r.message?.stop_reason !== 'tool_use' ? 'turn' : false
   }
   return false
 }
@@ -808,6 +812,8 @@ async function scanThreads() {
     // A thread that handed the turn back wants you, whether or not the desktop app has ever seen
     // it — the only way a terminal-only thread can ask for anything at all.
     if (waiting) thread.unread = true
+    // A real question gets the loud badge; a finished turn a quieter one.
+    if (waiting === 'question') thread.asking = true
     const errands = subagents.get(thread.cliSessionId)
     if (errands) thread.subagents = errands
   }

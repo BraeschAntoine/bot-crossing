@@ -139,7 +139,8 @@ thread can only ever be doing one thing. First match wins:
 | Errored in the last 3 days | Slumps, red eyes, fault light stutters | `!` |
 | Running now | Hammers away at its building, sparks fly | `⚒` |
 | PR merged | Jumps, confetti, heart eyes | `✓` |
-| Unread | **Stops and waits on you** | `?` |
+| Asked you a question (AskUserQuestion) | **Stops and waits on you** | `?` |
+| Finished its turn, unread | Stops and waits on you | `…` |
 | Nothing for 3 days | Sits down and sleeps, `z` bubbles | — |
 | Anything else | Potters around its plot | — |
 

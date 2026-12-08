@@ -42,7 +42,8 @@ import { liveThreadsForColony } from './hidden-projects.js'
  *   errored        → blocked, red eyes, a `!` over its head; after three quiet days, asleep
  *   running        → hammering away at its building, sparks flying
  *   PR merged      → celebrating, confetti, a `✓`
- *   unread         → stopped and waiting on you, a bobbing `?` — click it to open the thread
+ *   unread         → stopped and waiting on you: a bobbing `?` if it asked you a question,
+ *                    a quieter `…` if it just finished its turn — click it to open the thread
  *   long idle      → asleep on the job
  *   anything else  → pottering about its plot
  *
@@ -1156,6 +1157,7 @@ export class Colony {
     // A badge belongs to the *thread*, not to the spot: an astronaut that has to walk —
     // shoved off its mark by a neighbour, re-routed round a new building — is still the one
     // waiting on you, and the symbol that says so must not blink out for the trip.
+    if (agent.status === 'waiting' && !agent.thread?.asking) return BADGE.yourTurn
     return BADGE_FOR[agent.status] ?? BADGE.none
   }
 

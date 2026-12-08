@@ -133,6 +133,7 @@ test('an unanswered AskUserQuestion is the thread waiting on you, not working', 
     const [thread] = await (await claudeIn(home)).scanThreads()
     assert.equal(thread.running, false)
     assert.equal(thread.unread, true)
+    assert.equal(thread.asking, true, 'a real question gets the question badge')
   } finally {
     await fsp.rm(home, { recursive: true, force: true })
   }
@@ -148,6 +149,18 @@ test('once answered, the question is a tool result and the thread is working aga
   try {
     const [thread] = await (await claudeIn(home)).scanThreads()
     assert.equal(thread.running, true)
+  } finally {
+    await fsp.rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a turn that simply finished waits on you too, but is not a question', async () => {
+  const done = { type: 'assistant', message: { content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } }
+  const home = await fakeHome(process.pid, [prompt, done])
+  try {
+    const [thread] = await (await claudeIn(home)).scanThreads()
+    assert.equal(thread.unread, true)
+    assert.equal(thread.asking, undefined)
   } finally {
     await fsp.rm(home, { recursive: true, force: true })
   }

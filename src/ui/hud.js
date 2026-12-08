@@ -1434,7 +1434,8 @@ const TEMPLATE = `
     </div>
     <p class="sub" style="margin-top:10px">N, J and B stay in the open zone; add ⇧ to jump to the other zones instead.</p>
     <div style="margin-top:16px">
-      <div class="legend-row"><i class="badge" style="background:#1a2b46;color:#8fb4ee">?</i> waiting on your reply — click to open the thread</div>
+      <div class="legend-row"><i class="badge" style="background:#1a2b46;color:#8fb4ee">?</i> asking you a question — click to open the thread</div>
+      <div class="legend-row"><i class="badge" style="background:#1b2536;color:#8fa6c8">…</i> finished its turn, the next prompt is yours</div>
       <div class="legend-row"><i class="badge" style="background:#3d1c1c;color:#e88b8b">!</i> the session hit an error</div>
       <div class="legend-row"><i class="badge" style="background:#16301f;color:#7fd39a">⚒</i> running right now, building</div>
       <div class="legend-row"><i class="badge" style="background:#332b12;color:#e6c67f">✓</i> its pull request landed</div>

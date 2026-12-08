@@ -10,6 +10,7 @@ import {
   mdiSleep,
   mdiCreation,
   mdiLogout,
+  mdiDotsHorizontal,
 } from '@mdi/js'
 
 /**
@@ -23,7 +24,7 @@ import {
  */
 
 const COLS = 4
-const ROWS = 2
+const ROWS = 3
 
 /** Where the badge's bottom edge sits: a shade above the crown of the helmet. */
 const HEAD_CLEAR = 1.42
@@ -38,6 +39,9 @@ export const BADGE = {
   sleeping: 5,
   spawning: 6,
   leaving: 7,
+  // Finished its turn and the next prompt is yours. Quieter than `waiting`, which is kept for
+  // a session that asked you a question.
+  yourTurn: 8,
 }
 
 /** HDR badge tint, tone-mapped with the scene after bloom and depth of field. */
@@ -50,6 +54,7 @@ const BADGE_COLOR = {
   5: [0.9, 1.0, 1.7],
   6: [2.4, 1.4, 0.75],
   7: [1.2, 1.3, 1.35],
+  8: [0.6, 1.0, 1.7],
 }
 
 /**
@@ -59,6 +64,7 @@ const BADGE_COLOR = {
 const FADE_BY_BADGE = {
   [BADGE.waiting]: 0,
   [BADGE.blocked]: 0,
+  [BADGE.yourTurn]: 0.1,
   [BADGE.done]: 0.15,
   [BADGE.working]: 0.4,
   [BADGE.spawning]: 0.5,
@@ -261,7 +267,9 @@ export class Indicators {
  * — the glyph has to carry as a silhouette. Material's set is drawn filled to begin with,
  * one closed path per icon, so there is nothing to stroke and nothing to parse.
  */
-const ICON_PATHS = [mdiHelpCircle, mdiAlert, mdiHammer, mdiCheckBold, mdiPause, mdiSleep, mdiCreation, mdiLogout]
+const ICON_PATHS = [
+  mdiHelpCircle, mdiAlert, mdiHammer, mdiCheckBold, mdiPause, mdiSleep, mdiCreation, mdiLogout, mdiDotsHorizontal,
+]
 
 /**
  * The badge atlas. Red channel = the glyph, green channel = the plate's alpha — packing two
@@ -370,8 +378,8 @@ function platePath(ctx) {
 }
 
 /**
- * The eight symbols, in atlas order: waiting, blocked, working, done, paused, sleeping,
- * spawning, leaving.
+ * The nine symbols, in atlas order: waiting, blocked, working, done, paused, sleeping,
+ * spawning, leaving, your turn.
  *
  * Material Design Icons, imported as path data rather than drawn here. Eight symbols that have
  * to look like one family is a type problem — one weight, one optical size, one set of
