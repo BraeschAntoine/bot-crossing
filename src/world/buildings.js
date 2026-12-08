@@ -3,6 +3,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry } from './planet.js'
 import { ATLAS, CELL, atlasTexture, cellMask, part } from './kit.js'
 import { withCurve } from '../core/curve.js'
+import { MINE_KINDS, MINE_SURFACE } from './mines.js'
 
 /**
  * Colony buildings — one per thread, assembled out of KayKit's *Space Base Bits* (CC0) and
@@ -86,7 +87,9 @@ const SURFACE = {
 const CELL_COUNT = ATLAS.cols * ATLAS.rows
 const ROUGHNESS = new Float32Array(CELL_COUNT).fill(0.6)
 const METALNESS = new Float32Array(CELL_COUNT).fill(0.0)
-for (const [cell, [r, m]] of Object.entries(SURFACE)) {
+// The dwarf buildings paint with swatches the space kit barely touches; their own response
+// fills in only where the kit has not already named one.
+for (const [cell, [r, m]] of Object.entries({ ...MINE_SURFACE, ...SURFACE })) {
   ROUGHNESS[cell] = r
   METALNESS[cell] = m
 }
@@ -117,7 +120,14 @@ class Composer {
    * @param {object} [o]   `x`/`y`/`z` offset, `ry` yaw, `s` uniform scale, `emissive` 0..1
    */
   add(name, o = {}) {
-    const geo = part(name, 'base', { solo: o.solo })
+    return this.geo(part(name, 'base', { solo: o.solo }), o)
+  }
+
+  /**
+   * Place a geometry that did not come from the kit — the dwarf buildings' primitives. It
+   * must already carry `position`, `normal` and a `uv` into the atlas, as kit parts do.
+   */
+  geo(geo, o = {}) {
     const s = o.s ?? 1
     if (s !== 1) geo.scale(s, s, s)
     if (o.ry) geo.rotateY(o.ry)
@@ -157,6 +167,16 @@ class Composer {
   }
 
   finish() {
+    // Merging wants every part indexed or every part not. The kit's are indexed; a faceted
+    // rock is not, so a recipe that mixes them is flattened first.
+    if (this.parts.some((p) => !p.index) && this.parts.some((p) => p.index)) {
+      this.parts = this.parts.map((p) => {
+        if (!p.index) return p
+        const flat = p.toNonIndexed()
+        p.dispose()
+        return flat
+      })
+    }
     const merged = BufferGeometryUtils.mergeGeometries(this.parts, false)
     for (const p of this.parts) p.dispose()
     merged.computeBoundingBox()
@@ -268,6 +288,15 @@ const KINDS = {
 }
 
 const KIND_IDS = Object.keys(KINDS)
+
+/**
+ * Which catalogue a colony builds from. The crew setting picks it: astronauts put up the
+ * space base, dwarves dig mines. Same seed, same slot, so a thread's site keeps its place.
+ */
+const THEMES = {
+  base: { kinds: KINDS, ids: KIND_IDS },
+  mine: { kinds: MINE_KINDS, ids: Object.keys(MINE_KINDS) },
+}
 
 // ── the reveal shader ─────────────────────────────────────────────────────────────────
 
@@ -464,12 +493,13 @@ function depthMaterial(uniforms) {
  *
  * Requires `loadKit()` to have resolved — boot awaits it before the first roster arrives.
  */
-export function createBuilding({ seed = 1, accent = 0xc96442, kind = null } = {}) {
+export function createBuilding({ seed = 1, accent = 0xc96442, kind = null, theme = 'base' } = {}) {
   const rand = mulberry(seed)
-  const chosen = kind && KINDS[kind] ? kind : KIND_IDS[Math.floor(rand() * KIND_IDS.length)]
+  const { kinds, ids } = THEMES[theme] || THEMES.base
+  const chosen = kind && kinds[kind] ? kind : ids[Math.floor(rand() * ids.length)]
 
   const c = new Composer()
-  const label = KINDS[chosen](c, rand, accent)
+  const label = kinds[chosen](c, rand, accent)
   const geo = c.finish()
   let radius = 0
   const positions = geo.getAttribute('position')

@@ -7,7 +7,10 @@ import { attachMatrixAt, decorateSkinned, frameFor } from './crew.js'
 import { bendPoint, withCurve } from '../core/curve.js'
 import { Props, CHECK_LEN, CHECK_EVERY, pickProp } from './props.js'
 import { projectHitPoint, bodyHitDistance } from './picking.js'
-import { helmetGeometry, visorGeometry, screenGeometry } from './model.js'
+import {
+  helmetGeometry, visorGeometry, screenGeometry,
+  dwarfHeadGeometry, minerHatGeometry, sackGeometry, pickaxeGeometry,
+} from './model.js'
 import { CARRY_LIFT, grab, carryTo, followCarry, release, homeRunFactor, isAirborne, startFall, fallStep, FLAIL_RATE, stepCarryPose } from './carry.js'
 
 /**
@@ -200,17 +203,26 @@ export class Astronauts {
     // rig is ever scaled again.
     const R = P.helmetR
 
+    // Which crew this is. A dwarf keeps the same slots — `helmet` is the miner's hat,
+    // `visor` the face and beard, `pack` a sack, `hammer` a pickaxe, `lamp` the hat lamp —
+    // so everything below that places parts by name keeps working; the astronaut-only bits
+    // (antenna, its tip, the screen face) are simply drawn zero times.
+    const dwarf = (this.dwarf = this.settings.get('crew') === 'dwarf')
+    this.hiddenParts = new Set(dwarf ? ['antenna', 'tip', 'face'] : [])
+
     // Helmet shell.
-    const helmetGeo = helmetGeometry(R)
+    const helmetGeo = dwarf ? minerHatGeometry(R) : helmetGeometry(R)
     parts.helmet = this._mesh(helmetGeo, suit(0.34, { vertexColors: true, metalness: 0.03, envMapIntensity: 0.9 }), capacity, false)
 
     // A clear protective window over a real opening. The opaque screen sits behind it;
     // the shell's inner wall naturally occludes the display as the viewing angle changes.
-    const visorGeo = visorGeometry(R)
-    parts.visor = this._mesh(visorGeo, this._visorMaterial(), capacity, false)
+    parts.visor = dwarf
+      ? this._mesh(dwarfHeadGeometry(R), suit(0.85, { vertexColors: true, metalness: 0 }), capacity, false)
+      : this._mesh(visorGeometry(R), this._visorMaterial(), capacity, false)
 
-    const packGeo = roundedBox(R * 0.89, R * 0.98, R * 0.55, R * 0.19)
-    parts.pack = this._mesh(packGeo, suit(0.66), capacity, true)
+    parts.pack = dwarf
+      ? this._mesh(sackGeometry(R), suit(0.9, { vertexColors: true, metalness: 0 }), capacity, true)
+      : this._mesh(roundedBox(R * 0.89, R * 0.98, R * 0.55, R * 0.19), suit(0.66), capacity, true)
 
     const antennaHeight = R * 0.57
     const antGeo = new THREE.CylinderGeometry(R * 0.035, R * 0.046, antennaHeight, 8)
@@ -229,7 +241,7 @@ export class Astronauts {
 
     // The hammer, held in the right hand while a thread is running. Wood and steel rather
     // than suit white, so it reads as a tool at the distance the colony is watched from.
-    parts.hammer = this._mesh(hammerGeometry(R), suit(0.62, { vertexColors: true }), capacity, true)
+    parts.hammer = this._mesh(dwarf ? pickaxeGeometry(R) : hammerGeometry(R), suit(0.62, { vertexColors: true }), capacity, true)
 
     // The shallow curved CRT sits inside the helmet, separated from the glass by air.
     const faceGeo = screenGeometry(R)
@@ -432,7 +444,7 @@ export class Astronauts {
   _applyShadowFlags() {
     const on = this.settings.shadowSize > 0
     for (const [name, mesh] of Object.entries(this.parts)) {
-      const wants = name !== 'face' && name !== 'tip' && name !== 'lamp' && name !== 'visor'
+      const wants = name !== 'face' && name !== 'tip' && name !== 'lamp' && (name !== 'visor' || this.dwarf)
       mesh.castShadow = on && wants
     }
     // The body is the shadow that matters — it is the whole silhouette.
@@ -453,27 +465,31 @@ export class Astronauts {
       this.parts.face.material.map = this.faceTexture
       this.parts.face.material.needsUpdate = true
     }
-    if (changed.has('maxAgents')) {
-      // The instanced buffers are sized at build time, so a bigger roster needs new ones.
+    if (changed.has('maxAgents') || changed.has('crew')) {
+      // The instanced buffers are sized at build time, so a bigger roster needs new ones;
+      // and a different crew is different geometry in every worn slot.
       const wanted = Math.max(64, this.settings.get('maxAgents'))
-      if (wanted !== this.capacity) {
-        const rig = this.rig
-        this._disposeCrew()
-        for (const mesh of Object.values(this.parts)) {
-          this.group.remove(mesh)
-          mesh.geometry.dispose()
-          mesh.material.dispose()
-        }
-        this.group.remove(this.hoverRing, this.selectRing)
-        this._buildMeshes(wanted)
-        this.rig = null
-        this.setRig(rig)
-        for (const agent of this.agents) {
-          agent.index = -1
-          agent.colorDirty = true
-        }
-      }
+      if (wanted !== this.capacity || changed.has('crew')) this._rebuildMeshes(wanted)
       this.roster && this.setRoster(this.roster)
+    }
+  }
+
+  _rebuildMeshes(capacity) {
+    const rig = this.rig
+    this._disposeCrew()
+    for (const mesh of Object.values(this.parts)) {
+      this.group.remove(mesh)
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    for (const mesh of this.props?.meshes || []) this.group.remove(mesh)
+    this.group.remove(this.hoverRing, this.selectRing)
+    this._buildMeshes(capacity)
+    this.rig = null
+    this.setRig(rig)
+    for (const agent of this.agents) {
+      agent.index = -1
+      agent.colorDirty = true
     }
   }
 
@@ -1552,11 +1568,13 @@ export class Astronauts {
         setPart(child, worn, face, i, 0, P.headUp, 0, 0, 0, 0)
         setPart(child, worn, antenna, i, P.antX, P.antY, P.antZ, P.antRx, 0, P.antRz)
         setPart(child, worn, tip, i, P.antX, P.antY, P.antZ, P.antRx, 0, P.antRz)
+        // A dwarf's lamp is on the front of the hat, not the chest.
+        if (this.dwarf) setPart(child, worn, lamp, i, 0, P.headUp + P.helmetR * 0.42, P.helmetR * 0.68, 0, 0, 0)
 
         attachMatrixAt(rig, agent.frame, this.chestSlot, bone)
         worn.multiplyMatrices(root, bone)
         setPart(child, worn, pack, i, 0, P.packUp, P.packZ, 0, 0, 0)
-        setPart(child, worn, lamp, i, 0, P.lightY, P.lightZ, 0, 0, 0)
+        if (!this.dwarf) setPart(child, worn, lamp, i, 0, P.lightY, P.lightZ, 0, 0, 0)
 
         // The hammer only exists while a thread is running, so it gets its own instance
         // counter — an unused slot in the middle of an instanced mesh still draws.
@@ -1581,7 +1599,8 @@ export class Astronauts {
         crew?.setColorAt(i, c.setHex(agent.suit))
         helmet.setColorAt(i, c.setHex(agent.suit))
         antenna.setColorAt(i, c.setHex(agent.suit))
-        pack.setColorAt(i, c.setHex(agent.suit))
+        // A sack is sackcloth whatever the tunic, so it keeps its own colour.
+        pack.setColorAt(i, this.dwarf ? c.setRGB(1, 1, 1) : c.setHex(agent.suit))
         face.setColorAt(i, agent.eye)
         staticDirty = true
       }
@@ -1609,7 +1628,7 @@ export class Astronauts {
     // The glowing parts pulse every frame; the rest only re-upload when something moved slot.
     const animated = new Set(['tip', 'lamp'])
     for (const [name, mesh] of Object.entries(this.parts)) {
-      mesh.count = name === 'hammer' ? hands : n
+      mesh.count = this.hiddenParts.has(name) ? 0 : name === 'hammer' ? hands : n
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor && (staticDirty || animated.has(name))) mesh.instanceColor.needsUpdate = true
     }

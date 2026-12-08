@@ -474,6 +474,7 @@ export class Colony {
 
     this.sky.onSettingsChanged(changed)
     this.astronauts.onSettingsChanged(changed)
+    if (changed.has('crew')) this._rethemeBuildings()
     this.particles.onSettingsChanged(changed)
     this.fauna.onSettingsChanged(changed)
     if (changed.has('clouds')) this.sky.setPlanet(this.planet)
@@ -736,7 +737,7 @@ export class Colony {
     const target = 1
 
     if (!entry) {
-      const mesh = createBuilding({ seed: hashString(thread.id), accent: plot.accent })
+      const mesh = createBuilding({ seed: hashString(thread.id), accent: plot.accent, theme: this._buildingTheme() })
       const pos = plot.worldSlot(index)
       mesh.position.copy(pos)
       mesh.rotation.y = ((hashString(thread.id) >>> 8) % 360) * (Math.PI / 180)
@@ -762,6 +763,34 @@ export class Colony {
     entry.accent = plot.accent
     entry.retiring = false
     return entry
+  }
+
+  /** Dwarves dig mines; everybody else builds the space base. */
+  _buildingTheme() {
+    return this.settings.get('crew') === 'dwarf' ? 'mine' : 'base'
+  }
+
+  /**
+   * Swap every standing building for the other catalogue's, in place: same seed, same slot,
+   * same yaw, same progress. Navigation and the drones' sites follow, since footprints change.
+   */
+  _rethemeBuildings() {
+    const theme = this._buildingTheme()
+    for (const [id, entry] of this.buildings) {
+      const old = entry.mesh
+      const mesh = createBuilding({ seed: hashString(id), accent: entry.accent ?? old.userData.uniforms.uAccent.value.getHex(), theme })
+      mesh.position.copy(old.position)
+      mesh.rotation.copy(old.rotation)
+      mesh.userData.setProgress(old.userData.progress)
+      this.worldGroup.remove(old)
+      old.geometry.dispose()
+      old.material.dispose()
+      old.customDepthMaterial?.dispose()
+      this.worldGroup.add(mesh)
+      entry.mesh = mesh
+    }
+    if (this.nav) this._rebuildNavigation()
+    this._syncFaunaSites()
   }
 
   _removeBuilding(id, entry) {

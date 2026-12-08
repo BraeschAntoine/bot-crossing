@@ -208,6 +208,22 @@ export class Hud {
     world.appendChild(planets)
     body.appendChild(world)
 
+    // Crew.
+    body.appendChild(
+      group(
+        'Crew',
+        chips(
+          [
+            { id: 'astronaut', label: 'Astronauts', title: 'Helmets, visors and screen faces' },
+            { id: 'dwarf', label: 'Dwarves', title: 'Beards, miner hats and pickaxes' },
+          ],
+          () => this.settings.get('crew'),
+          (id) => this.settings.set('crew', id),
+          this.controls
+        )
+      )
+    )
+
     // Lighting.
     const light = group('Lighting')
     light.append(

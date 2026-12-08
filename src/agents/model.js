@@ -102,3 +102,96 @@ export function screenGeometry(R) {
   geometry.computeVertexNormals()
   return geometry
 }
+
+// ── dwarf crew ──────────────────────────────────────────────────────────────────────
+//
+// The other look the crew can wear. Same head bone, same `R` as the helmet, so every
+// placement in astronauts.js holds; +Z is the front of the face, as it is for the visor.
+
+const SKIN = 0xe0a882
+const BEARD = 0x8a4b2a
+
+function ellipsoid(r, sx, sy, sz, x, y, z, hex, ws = 20, hs = 14) {
+  const g = new THREE.SphereGeometry(r, ws, hs)
+  g.scale(sx, sy, sz)
+  g.translate(x, y, z)
+  return colored(g, hex)
+}
+
+/**
+ * Face, nose, eyes and a beard down to the chest. Painted per vertex and drawn untinted:
+ * the suit colour goes on the hat and the tunic, not on the skin.
+ */
+export function dwarfHeadGeometry(R) {
+  const parts = [
+    ellipsoid(R * 0.62, 1, 1, 0.95, 0, -R * 0.05, 0, SKIN),
+    // Nose: big and round, the thing that says "dwarf" from across the colony.
+    ellipsoid(R * 0.17, 1, 1.05, 1, 0, -R * 0.08, R * 0.62, 0xd98f6c, 12, 8),
+    // Eyes, just under the brim.
+    ellipsoid(R * 0.07, 1, 1.3, 0.6, -R * 0.2, R * 0.1, R * 0.55, 0x1b1410, 8, 6),
+    ellipsoid(R * 0.07, 1, 1.3, 0.6, R * 0.2, R * 0.1, R * 0.55, 0x1b1410, 8, 6),
+    // Bushy brows.
+    ellipsoid(R * 0.13, 1.4, 0.45, 0.6, -R * 0.21, R * 0.22, R * 0.53, BEARD, 8, 6),
+    ellipsoid(R * 0.13, 1.4, 0.45, 0.6, R * 0.21, R * 0.22, R * 0.53, BEARD, 8, 6),
+    // Moustache, two lobes either side of the nose.
+    ellipsoid(R * 0.2, 1.25, 0.55, 0.7, -R * 0.17, -R * 0.24, R * 0.55, BEARD, 10, 8),
+    ellipsoid(R * 0.2, 1.25, 0.55, 0.7, R * 0.17, -R * 0.24, R * 0.55, BEARD, 10, 8),
+    // The beard: a broad drop from the jaw down over the chest, and the sides of the jaw.
+    ellipsoid(R * 0.6, 1, 1.2, 0.62, 0, -R * 0.62, R * 0.3, BEARD),
+    ellipsoid(R * 0.32, 0.8, 1.6, 0.6, 0, -R * 1.1, R * 0.38, BEARD, 12, 10),
+    ellipsoid(R * 0.48, 1.25, 0.9, 0.95, 0, -R * 0.3, -R * 0.02, BEARD),
+    // Hair under the hat at the back, so the crew walking away is not a row of bald heads.
+    ellipsoid(R * 0.6, 1.06, 0.95, 0.9, 0, -R * 0.02, -R * 0.12, BEARD),
+  ]
+  return merge(parts)
+}
+
+/** A miner's helmet: dome, brim, and the bracket the lamp sits in. Tinted by the suit. */
+export function minerHatGeometry(R) {
+  const dome = new THREE.SphereGeometry(R * 0.68, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2)
+  dome.scale(1, 0.9, 1.02)
+  dome.translate(0, R * 0.12, 0)
+  const brim = new THREE.CylinderGeometry(R * 0.8, R * 0.82, R * 0.06, 32)
+  brim.translate(0, R * 0.13, R * 0.04)
+  const ridge = new THREE.TorusGeometry(R * 0.5, R * 0.045, 6, 24, Math.PI)
+  ridge.rotateY(Math.PI / 2)
+  ridge.translate(0, R * 0.14, 0)
+  const bracket = new THREE.CylinderGeometry(R * 0.15, R * 0.17, R * 0.12, 16)
+  bracket.rotateX(Math.PI / 2)
+  bracket.translate(0, R * 0.42, R * 0.6)
+  return merge([
+    colored(dome, 0xffffff),
+    colored(brim, 0xe8e8e8),
+    colored(ridge, 0xd0d0d0),
+    colored(bracket, 0x3a3a3e),
+  ])
+}
+
+/** A rolled sack slung on the back. */
+export function sackGeometry(R) {
+  const sack = ellipsoid(R * 0.5, 0.95, 1.05, 0.62, 0, 0, 0, 0x9b7a50)
+  const tie = new THREE.TorusGeometry(R * 0.2, R * 0.05, 6, 16)
+  tie.rotateX(Math.PI / 2)
+  tie.translate(0, R * 0.48, 0)
+  const neck = ellipsoid(R * 0.18, 1, 0.9, 0.8, 0, R * 0.6, 0, 0x9b7a50, 10, 8)
+  return merge([sack, colored(tie, 0x5a3d22), neck])
+}
+
+/** A pickaxe, in the hand's frame the way the hammer is: shaft up +Y, head across X. */
+export function pickaxeGeometry(R) {
+  const shaft = colored(new THREE.CylinderGeometry(R * 0.05, R * 0.065, R * 1.25, 6), 0x8a6440)
+  shaft.translate(0, R * 0.28, 0)
+  const parts = [shaft]
+  for (const side of [1, -1]) {
+    const blade = new THREE.ConeGeometry(R * 0.11, R * 0.7, 6)
+    blade.translate(0, R * 0.35, 0)
+    // Point it out sideways, then droop the tip back toward the handle.
+    blade.rotateZ(-side * (Math.PI / 2 + 0.32))
+    blade.translate(0, R * 0.88, 0)
+    parts.push(colored(blade, 0x9aa0a8))
+  }
+  const collar = new THREE.CylinderGeometry(R * 0.1, R * 0.1, R * 0.18, 8)
+  collar.translate(0, R * 0.88, 0)
+  parts.push(colored(collar, 0x6d7279))
+  return merge(parts)
+}
