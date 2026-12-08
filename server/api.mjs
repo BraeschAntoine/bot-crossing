@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { schemeHasHandler, schemeOf } from './lib/xdg.mjs'
 import { openInTerminal } from './lib/terminal.mjs'
 import { focusWindowOfPid } from './lib/windows.mjs'
+import { findExecutable } from './lib/fsutil.mjs'
 import { threadsForPage } from './lib/page-threads.mjs'
 import {
   defaultHarness,
@@ -167,6 +168,29 @@ const OPENERS = {
   linux: ['xdg-open'],
 }
 
+/**
+ * A web page in the browser. Under WSL the Linux opener usually has no browser behind it, so
+ * the Windows side is asked instead: `wslview` if wslu is installed, else `explorer.exe`, which
+ * takes the URL as one argument and needs no shell quoting (unlike `cmd.exe /c start`).
+ */
+export function isWsl() {
+  return process.platform === 'linux' && (Boolean(process.env.WSL_DISTRO_NAME) || /microsoft/i.test(os.release()))
+}
+
+async function openInBrowser(url) {
+  if (isWsl()) {
+    for (const name of ['wslview', 'explorer.exe']) {
+      const bin = await findExecutable(name)
+      if (!bin) continue
+      const child = spawn(bin, [url], { stdio: 'ignore', detached: true })
+      child.on('error', () => {})
+      child.unref()
+      return
+    }
+  }
+  launch(url)
+}
+
 function launch(target) {
   const opener = OPENERS[process.platform]
   if (!opener) return
@@ -225,6 +249,13 @@ async function runInTerminal(command) {
 export async function present(result, via = 'app') {
   // Only the reason reaches the page: a failure may still carry the adapter's command.
   if (!result || !result.ok) return { ok: false, error: result?.error || 'Nothing to open' }
+
+  // A thread running inside Ziggy is answered in Ziggy's page, whatever the page asked for: a
+  // terminal or the app would resume a second copy that cannot reach the question it waits on.
+  if (result.web) {
+    await openInBrowser(result.web)
+    return { ok: true, url: result.web, web: true }
+  }
 
   if (via === 'terminal') {
     if (!result.command) {
