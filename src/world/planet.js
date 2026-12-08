@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { atlasTexture, hasPart, kitReady, kitUsesVertexColors, part } from './kit.js'
 import { withCurve } from '../core/curve.js'
+import { makeVolcanoes, volcanoHeight, volcanoGlow, createVolcanoSmoke } from './volcanoes.js'
 
 /**
  * The worlds you can put the colony on, and the terrain generator that draws them.
@@ -25,6 +26,7 @@ import { withCurve } from '../core/curve.js'
  *   grade    { saturation, warmth }   a nudge to the colour grade
  *   grass    { root, tip, height, width, sway }   a field of wispy blades — see grass.js
  *   snow     { color, line, blend }   ground above `line` in height turns to snow over `blend`
+ *   volcanoes { count, height, radius }   cones on the skyline with lava and smoke — see volcanoes.js
  */
 
 const DRONES = { count: 3 }
@@ -482,6 +484,61 @@ export const PLANETS = {
     grade: { saturation: 0.96, warmth: -0.02 },
   },
 
+  brimstone: {
+    id: 'brimstone',
+    name: 'Brimstone',
+    blurb: 'Smoking volcanoes on the skyline, lava down their flanks. A forge-world.',
+    ground: { low: 0x2c2624, high: 0x5e524c, tint: 0x80604c },
+    snow: { color: 0x8a8480, line: 14, blend: 6 }, // ash, not snow, on the high ridges
+    rock: 0x3a3230,
+    horizon: 0x6a3426,
+    sky: { top: 0x24161c, bottom: 0xa8502e },
+    fog: { color: 0x4e3028, near: 80, far: 235 },
+    sun: { color: 0xffc890, intensity: 2.0, night: 0.2 },
+    ambient: { sky: 0x8a5a48, ground: 0x3c2218, intensity: 0.95 },
+    atmosphere: 0.7,
+    craters: 6,
+    roughness: 1.1,
+    shape: 'peaks',
+    scatter: 'volcanic',
+    volcanoes: { count: 3, height: [30, 44], radius: [34, 46], smoke: 0x3e3634 },
+    water: {
+      level: -1.4,
+      shallow: 0xff8a20,
+      deep: 0x8c1c06,
+      foam: 0xffd878,
+      waveHeight: 0.05,
+      waveScale: 0.5,
+      speed: 0.3,
+      sparkle: 0,
+      opacity: 1,
+      glow: 1.8,
+    },
+    shore: { color: 0x1c1614, band: 0.6 },
+    companion: { name: 'Ember', color: 0xc85a3a, size: 2.4, glow: 0xff7a50 },
+    dust: 0.5,
+    weather: [
+      { kind: 'embers', rate: 0.8 },
+      { kind: 'ash', rate: 0.9 },
+    ],
+    clouds: { amount: 0.4, color: 0x4a3430, speed: 0.7 },
+    fauna: { drones: DRONES },
+    audio: {
+      beds: [
+        { sound: 'lava-rumble', gain: 0.7 },
+        { sound: 'volcanic-hiss', gain: 0.3 },
+        { sound: 'wind-high', gain: 0.3 },
+      ],
+      events: [
+        { sound: 'ember-pop', every: [3, 10], gain: 0.4, where: 'water' },
+        { sound: 'geyser', every: [25, 70], gain: 0.5, where: 'ring' },
+        { sound: 'thunder-distant', every: [20, 60], gain: 0.55, where: 'ring' },
+      ],
+      shore: false,
+    },
+    grade: { saturation: 1.05, warmth: 0.1 },
+  },
+
   autumn: {
     id: 'autumn',
     name: 'Harvest',
@@ -573,7 +630,7 @@ export const PLANETS = {
 }
 
 /** Display order for the picker: home first, then outward, then the pretty ones. */
-export const PLANET_ORDER = ['moon', 'mars', 'terra', 'beach', 'ocean', 'jungle', 'desert', 'tundra', 'mountain', 'autumn', 'sakura', 'volcanic', 'sky']
+export const PLANET_ORDER = ['moon', 'mars', 'terra', 'beach', 'ocean', 'jungle', 'desert', 'tundra', 'mountain', 'brimstone', 'autumn', 'sakura', 'volcanic', 'sky']
 
 export const GROUND_SIZE = 340
 /** Everything inside this radius is the buildable colony, and is kept nearly flat. */
@@ -619,6 +676,9 @@ export function createTerrain(planet, detail, seed = 1337) {
   const tint = new THREE.Color(planet.ground.tint)
   const sand = planet.shore ? new THREE.Color(planet.shore.color) : null
   const snow = planet.snow ? new THREE.Color(planet.snow.color) : null
+  const glow = field.volcanoes.length ? new Float32Array(pos.count) : null
+  const lava = new THREE.Color(0xff6a1a)
+  const basalt = new THREE.Color(0x1c1816)
   const bed = planet.water ? new THREE.Color(planet.water.deep).multiplyScalar(0.45) : null
   const c = new THREE.Color()
   const level = planet.water?.level ?? -Infinity
@@ -640,6 +700,20 @@ export function createTerrain(planet, detail, seed = 1337) {
     if (snow) {
       const line = planet.snow.line + speck * 2
       c.lerp(snow, THREE.MathUtils.smoothstep(y, line, line + planet.snow.blend))
+    }
+    if (glow) {
+      let g = 0
+      let cone = 0
+      for (const v of field.volcanoes) {
+        const d = Math.hypot(x - v.x, z - v.z)
+        if (d >= v.r) continue
+        cone = Math.max(cone, 1 - d / v.r)
+        g = Math.max(g, volcanoGlow(v, x, z, fbm(field.noise, x * 0.05 + 3, z * 0.05 + 5, 2)))
+      }
+      // Black basalt up the cone, lava where it flows.
+      c.lerp(basalt, THREE.MathUtils.smoothstep(cone, 0, 0.5) * 0.85)
+      c.lerp(lava, g)
+      glow[i] = g
     }
 
     // The sand band, then the bed: ground within reach of the water goes to the shore
@@ -677,6 +751,27 @@ export function createTerrain(planet, detail, seed = 1337) {
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
   mesh.name = 'terrain'
+
+  if (glow) {
+    // Lava lights itself: the glow attribute goes straight into emission, day and night.
+    geo.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1))
+    mat.onBeforeCompile = (shader) => {
+      withCurve(shader)
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\n attribute float aGlow;\n varying float vGlow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n varying float vGlow;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3( 2.4, 0.75, 0.16 ) * vGlow;'
+        )
+    }
+    mat.customProgramCacheKey = () => 'bc-terrain-lava'
+    const smoke = createVolcanoSmoke(field.volcanoes, (x, z) => sampleHeight(x, z, field, planet), planet.volcanoes.smoke)
+    mesh.add(smoke)
+    mesh.userData.disposeExtras = () => smoke.userData.dispose()
+  }
 
   if (planet.shape === 'sky') {
     // A floating island has ground exactly where the colony's hex cells are, plus a margin
@@ -800,6 +895,12 @@ function sampleHeight(x, z, field, planet) {
   }
 
   let y = gentle * planet.roughness * (1 - outside) + hills * outside * planet.roughness
+  for (const v of field.volcanoes) {
+    const add = volcanoHeight(v, x, z, fbm(noise, x * 0.09 + 11, z * 0.09 - 7, 2))
+    // The cone rises from the ground it stands on, but its caldera is its own: past the
+    // rim the field underneath is levelled off so a ridge cannot poke through the lava.
+    if (add) y = Math.hypot(x - v.x, z - v.z) < v.crater ? Math.min(y, 2) + add : y + add
+  }
   if (sea > 0) {
     // Hills sink with the land rather than poking up out of the water as pinnacles. The bed
     // falls away slowly at first and steeply later, which is what makes a beach a beach:
@@ -1246,7 +1347,12 @@ function fieldFor(planet, seed) {
   const key = `${planet.id}:${seed}`
   let f = _fields.get(key)
   if (!f) {
-    f = { noise: makeNoise(seed), craters: makeCraters(planet.craters, seed), islets: makeIslets(planet, seed) }
+    f = {
+      noise: makeNoise(seed),
+      craters: makeCraters(planet.craters, seed),
+      islets: makeIslets(planet, seed),
+      volcanoes: makeVolcanoes(planet, seed, mulberry),
+    }
     _fields.set(key, f)
   }
   return f

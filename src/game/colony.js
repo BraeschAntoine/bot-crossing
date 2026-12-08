@@ -213,6 +213,7 @@ export class Colony {
   _buildTerrain() {
     if (this.terrain) {
       this.worldGroup.remove(this.terrain)
+      this.terrain.userData.disposeExtras?.()
       this.terrain.geometry.dispose()
       this.terrain.material.dispose()
     }
