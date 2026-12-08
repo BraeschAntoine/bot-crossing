@@ -336,9 +336,18 @@ With no zone open, all three mean the whole colony. Repeated `N` or `B` presses 
 as it stood on the first press, so bots do not get skipped or revisited as activity shifts;
 click somebody or change zone and the next press starts from the top again.
 
+## Crew
+
+Settings → **Crew** picks who lives in the colony. **Astronauts** are the default: helmets,
+visors, screen faces, the space base and the lander. **Dwarves** wear beards, miner's hats with
+a lamp, and swing pickaxes; they dig mines, crystal veins, shaft heads, forges, halls and ore
+stores instead of building habitats, and come and go through a gate carved into a crag rather
+than down the lander's ramp. The repo's colour is the ore — crystals, ingots and banners — and it
+glows after dark. Switching is live; every thread keeps its site. Delve is the world made for them.
+
 ## Planets and light
 
-Twelve worlds and a full day/night cycle you can scrub, let run, or set to **Live**, which
+Thirteen worlds and a full day/night cycle you can scrub, let run, or set to **Live**, which
 follows this machine's own clock so the colony's light matches the light out of your window.
 
 | World | What it is |
@@ -352,6 +361,7 @@ follows this machine's own clock so the colony's light matches the light out of 
 | **Harvest** | Autumn: gold light, red leaves on the air, a pond |
 | **Blossom** | Cherry trees in full bloom, petals on everything |
 | **Cinder** | Ash, embers, and lava pooling in every crater |
+| **Delve** | A high valley ringed by snow-capped crags, pines on the slopes |
 | **Aerie** | A floating island, exactly the colony's shape, over a sea of cloud |
 
 A planet is a bag of colours and a few switches — terrain, scatter, sky, water, weather,

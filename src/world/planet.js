@@ -15,7 +15,8 @@ import { withCurve } from '../core/curve.js'
  * always carried.
  *
  *   water    { level, shallow, deep, foam, ... }   a sea, lakes, or lava — see water.js
- *   shape    'plain' | 'island' | 'coast' | 'dunes' | 'sky'   (sky: a floating island, nothing below)
+ *   shape    'plain' | 'island' | 'coast' | 'dunes' | 'sky' | 'peaks'   (sky: a floating island, nothing below;
+ *            peaks: the colony in a valley, ridged mountains all round)
  *   shore    { color, band }    the sand: how far *above* the waterline, in height, it reaches
  *   weather  [{ kind, rate }]   what drifts through the air — see particles.js
  *   clouds   { amount, color, speed }   cumulus on the sky dome
@@ -23,6 +24,7 @@ import { withCurve } from '../core/curve.js'
  *   audio    { beds, events, shore }   — see audio/ambience.js
  *   grade    { saturation, warmth }   a nudge to the colour grade
  *   grass    { root, tip, height, width, sway }   a field of wispy blades — see grass.js
+ *   snow     { color, line, blend }   ground above `line` in height turns to snow over `blend`
  */
 
 const DRONES = { count: 3 }
@@ -439,6 +441,47 @@ export const PLANETS = {
     grade: { saturation: 1.05, warmth: 0.1 },
   },
 
+  mountain: {
+    id: 'mountain',
+    name: 'Delve',
+    blurb: 'A high valley among grey crags and pine slopes. Dwarves feel at home.',
+    ground: { low: 0x3d4a33, high: 0x8a9078, tint: 0x949174 },
+    snow: { color: 0xeef2f6, line: 8, blend: 5 },
+    rock: 0x5c5e64,
+    horizon: 0x8ea2b6,
+    sky: { top: 0x30527c, bottom: 0xbccbd8 },
+    fog: { color: 0x9aabbb, near: 75, far: 220 },
+    sun: { color: 0xfff1dc, intensity: 2.3, night: 0.12 },
+    ambient: { sky: 0x9ab4cc, ground: 0x4a4c42, intensity: 0.9 },
+    atmosphere: 0.9,
+    craters: 8,
+    roughness: 1.1,
+    shape: 'peaks',
+    scatter: 'mountain',
+    water: { level: -1.1, shallow: 0x5f9fae, deep: 0x1c4864, foam: 0xe2f0f2, waveHeight: 0.02, speed: 0.3, sparkle: 0.6, opacity: 0.95 },
+    shore: { color: 0x6c6a5e, band: 0.3 },
+    companion: { name: 'Moon', color: 0xdcd8cc, size: 3.2, glow: 0xfff6e0 },
+    dust: 0.1,
+    weather: [{ kind: 'snow', rate: 0.12 }],
+    clouds: { amount: 0.55, color: 0xe8eef2, speed: 0.8 },
+    fauna: {
+      birds: { kind: 'crow', count: 4, altitude: [10, 20], colors: [0x1e1e24, 0x2c2a30], size: 1.1 },
+      drones: DRONES,
+    },
+    audio: {
+      beds: [
+        { sound: 'wind-high', gain: 0.4 },
+        { sound: 'wind-soft', gain: 0.3, night: 0.45 },
+      ],
+      events: [
+        { sound: 'crow', every: [15, 45], gain: 0.35, when: 'day', where: 'ring' },
+        { sound: 'owl', every: [30, 90], gain: 0.4, when: 'night', where: 'ring' },
+        { sound: 'wind-gust', every: [12, 35], gain: 0.5, where: 'ring' },
+      ],
+    },
+    grade: { saturation: 0.96, warmth: -0.02 },
+  },
+
   autumn: {
     id: 'autumn',
     name: 'Harvest',
@@ -530,7 +573,7 @@ export const PLANETS = {
 }
 
 /** Display order for the picker: home first, then outward, then the pretty ones. */
-export const PLANET_ORDER = ['moon', 'mars', 'terra', 'beach', 'ocean', 'jungle', 'desert', 'tundra', 'autumn', 'sakura', 'volcanic', 'sky']
+export const PLANET_ORDER = ['moon', 'mars', 'terra', 'beach', 'ocean', 'jungle', 'desert', 'tundra', 'mountain', 'autumn', 'sakura', 'volcanic', 'sky']
 
 export const GROUND_SIZE = 340
 /** Everything inside this radius is the buildable colony, and is kept nearly flat. */
@@ -575,6 +618,7 @@ export function createTerrain(planet, detail, seed = 1337) {
   const high = new THREE.Color(planet.ground.high)
   const tint = new THREE.Color(planet.ground.tint)
   const sand = planet.shore ? new THREE.Color(planet.shore.color) : null
+  const snow = planet.snow ? new THREE.Color(planet.snow.color) : null
   const bed = planet.water ? new THREE.Color(planet.water.deep).multiplyScalar(0.45) : null
   const c = new THREE.Color()
   const level = planet.water?.level ?? -Infinity
@@ -592,6 +636,11 @@ export function createTerrain(planet, detail, seed = 1337) {
     c.copy(low).lerp(high, shade)
     const speck = fbm(field.noise, x * 0.55, z * 0.55, 1)
     c.lerp(tint, Math.max(0, speck) * 0.22)
+    // Snowcaps: only the high ground, with the line wandering so it is not a contour.
+    if (snow) {
+      const line = planet.snow.line + speck * 2
+      c.lerp(snow, THREE.MathUtils.smoothstep(y, line, line + planet.snow.blend))
+    }
 
     // The sand band, then the bed: ground within reach of the water goes to the shore
     // colour, strongest right at the waterline, and anything under the surface darkens
@@ -735,6 +784,13 @@ function sampleHeight(x, z, field, planet) {
   // away in the terrain shader (see createTerrain); the field itself stays gentle out there
   // so the rim is level with the plots, and nothing needs to know where the edge is here.
   if (planet.shape === 'sky') hills *= 0.15
+  if (planet.shape === 'peaks') {
+    // Ridged noise — the valleys of ordinary noise turned into sharp crests — rising from the
+    // colony's edge into a ring of mountains. The pale top of the ground ramp caps them.
+    const crest = 1 - Math.abs(fbm(noise, x * 0.016 + 3.1, z * 0.016 - 4.7, 4))
+    const reach = THREE.MathUtils.smoothstep(dist, COLONY_RADIUS + 4, COLONY_RADIUS + 80)
+    hills += Math.pow(crest, 2.4) * 26 * reach
+  }
   if (planet.shape === 'dunes') {
     // Long ridges running one way, bent by noise so they read as wind-blown rather than
     // corrugated. Faint inside the colony, tall past it.
@@ -931,6 +987,21 @@ const SCATTER = {
     { part: 'Rock_2_C_Color1', weight: 4, size: [0.5, 1.3], sink: 0.3, tint: true },
     { part: 'Rock_3_E_Color1', weight: 3, size: [0.6, 1.5], sink: 0.15, tint: true },
     { part: 'Rock_3_L_Color1', weight: 2, size: [0.4, 0.9], sink: 0.12, tint: true },
+  ],
+  mountain: [
+    { part: 'tree_pineTallA', kit: N, weight: 3, size: [1.5, 2.5], sink: 0.03, upright: true },
+    { part: 'tree_pineTallB', kit: N, weight: 2, size: [1.4, 2.3], sink: 0.03, upright: true },
+    { part: 'tree_pineSmallA', kit: N, weight: 3, size: [1.3, 2.1], sink: 0.03, upright: true },
+    { part: 'tree_pineRoundC', kit: N, weight: 2, size: [1.4, 2.2], sink: 0.03, upright: true },
+    { part: 'tree_pineDefaultA', kit: N, weight: 2, size: [1.5, 2.3], sink: 0.03, upright: true },
+    { part: 'rock_tallF', kit: N, weight: 2, size: [1.6, 3.2], sink: 0.1, tint: true },
+    { part: 'stone_tallB', kit: N, weight: 2, size: [1.6, 3.2], sink: 0.12, tint: true },
+    { part: 'rock_largeA', kit: N, weight: 2, size: [1.6, 3.0], sink: 0.2, tint: true },
+    { part: 'stump_round', kit: N, weight: 0.6, size: [1.6, 2.2], sink: 0.05, upright: true },
+    { part: 'log', kit: N, weight: 0.5, size: [1.6, 2.2], sink: 0.05, upright: true },
+    { part: 'mushroom_tanGroup', kit: N, weight: 0.8, size: [1.6, 2.4], sink: 0.03, upright: true },
+    { part: 'Rock_1_D_Color1', weight: 4, size: [0.5, 1.3], sink: 0.3, tint: true },
+    { part: 'Rock_2_C_Color1', weight: 3, size: [0.5, 1.2], sink: 0.3, tint: true },
   ],
   autumn: [
     { part: 'tree_default_fall', kit: N, weight: 3, size: [1.4, 2.2], sink: 0.03, upright: true },

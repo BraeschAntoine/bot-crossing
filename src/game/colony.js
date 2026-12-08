@@ -24,6 +24,7 @@ import {
 import { translateCells } from '../world/plot-move.js'
 import { createBuilding, buildingUniforms, Scaffolds } from '../world/buildings.js'
 import { Ship } from '../world/ship.js'
+import { Gate } from '../world/gate.js'
 import { Astronauts } from '../agents/astronauts.js'
 import { Indicators, BADGE } from '../agents/indicators.js'
 import { MAX_AGENT_CAP } from '../core/settings.js'
@@ -168,7 +169,7 @@ export class Colony {
     this.worldGroup.name = 'world'
     scene.add(this.worldGroup)
 
-    this.ship = new Ship(scene, shipPosition())
+    this.ship = this._makeShip(scene)
     this.astronauts = new Astronauts(scene, settings)
     this.astronauts.world = this._world()
     // Sized for the largest preset rather than the current one: unlike the astronaut meshes these
@@ -765,6 +766,12 @@ export class Colony {
     return entry
   }
 
+  /** The lander for astronauts; for dwarves, a gate in a crag. Same contract either way. */
+  _makeShip(scene) {
+    const Kind = this.settings.get('crew') === 'dwarf' ? Gate : Ship
+    return new Kind(scene, shipPosition())
+  }
+
   /** Dwarves dig mines; everybody else builds the space base. */
   _buildingTheme() {
     return this.settings.get('crew') === 'dwarf' ? 'mine' : 'base'
@@ -775,6 +782,12 @@ export class Colony {
    * same yaw, same progress. Navigation and the drones' sites follow, since footprints change.
    */
   _rethemeBuildings() {
+    const y = this.ship.group.position.y
+    const scene = this.ship.scene
+    this.ship.dispose()
+    this.ship = this._makeShip(scene)
+    this.ship.group.position.y = y
+
     const theme = this._buildingTheme()
     for (const [id, entry] of this.buildings) {
       const old = entry.mesh
