@@ -138,7 +138,7 @@ Rendre le module testable avec une fabrique `createGithubHarness({ fetchJson, to
 - qu'une erreur réseau garde le cache précédent ;
 - `openThread` refuse une URL qui n'est pas `https://github.com/…`.
 
-Suivre le style de `test/ziggy.test.mjs` (faux home, `withEnv`, rien qui touche le vrai réseau).
+Suivre le style de `test/asking.test.mjs` (faux home, `withEnv`, rien qui touche le vrai réseau).
 
 ### 7. Doc
 

@@ -226,9 +226,6 @@ for good if you would rather the view stayed put.
   *Open threads in: Terminal*, in settings, asks for that every time, on any of the three. On Windows a
   thread that is already running in a terminal gets that window fronted instead of a second copy of
   itself imported into the desktop app.
-  A thread running inside Ziggy opens on Ziggy's page for that agent instead, where its
-  terminal is waiting: the address is read from the session process's own environment
-  (`ZIGGY_AGENT_URL`, else `ZIGGY_URL` + `/s/<session>`, loopback only), on Linux and WSL.
 - **Viewed** (`V`), on a thread that is asking for you, puts its hand down. The harness only
   counts a thread as read once it has been focused in its own app, so one you answered in a
   terminal waves for good. This records when you looked, and the thread starts asking again the

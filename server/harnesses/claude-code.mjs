@@ -19,7 +19,6 @@ import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { exists, findExecutable, jsonLines, listDirs, listFiles, num, readHead, readTail } from '../lib/fsutil.mjs'
-import { ziggyUrlOfPid } from '../lib/ziggy.mjs'
 
 const HOME = os.homedir()
 
@@ -867,10 +866,6 @@ async function liveSessionPid(sessionId) {
  * already has a window somewhere on this machine, and fronting that window is a better answer
  * than `resume` importing the transcript into the desktop app as a second, untitled session.
  * Whether and how to front it is the server's call — see `server/lib/windows.mjs`.
- *
- * A live thread that Ziggy started is Ziggy's to show: its page has the terminal the session is
- * waiting in. Its address, read from the process's own environment, comes back as `web`, which
- * the server opens ahead of everything else — see `server/lib/ziggy.mjs`.
  */
 async function openThread(ref) {
   const { desktopSessionId, cliSessionId, cwd } = ref || {}
@@ -880,9 +875,8 @@ async function openThread(ref) {
 
   // Only threads the desktop app has never seen: for the rest the deep link navigates to the
   // tab the app already has, which is exactly the right window to front.
-  const live = isCliId(cliSessionId) ? await liveSessionPid(cliSessionId) : 0
-  const pid = isDesktopId(desktopSessionId) ? 0 : live
-  const web = await ziggyUrlOfPid(live, cliSessionId)
+  let pid = 0
+  if (!isDesktopId(desktopSessionId) && isCliId(cliSessionId)) pid = await liveSessionPid(cliSessionId)
 
   let command
   if (isCliId(cliSessionId)) {
@@ -897,8 +891,8 @@ async function openThread(ref) {
     }
   }
 
-  if (!url && !command && !web) return { ok: false, error: 'No openable session id on that thread' }
-  return { ok: true, url, command, pid, ...(web && { web }) }
+  if (!url && !command) return { ok: false, error: 'No openable session id on that thread' }
+  return { ok: true, url, command, pid }
 }
 
 /**

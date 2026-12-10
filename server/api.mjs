@@ -250,8 +250,8 @@ export async function present(result, via = 'app') {
   // Only the reason reaches the page: a failure may still carry the adapter's command.
   if (!result || !result.ok) return { ok: false, error: result?.error || 'Nothing to open' }
 
-  // A thread running inside Ziggy is answered in Ziggy's page, whatever the page asked for: a
-  // terminal or the app would resume a second copy that cannot reach the question it waits on.
+  // An adapter that answers with a web page (`web`) gets the browser, whatever the page asked
+  // for. No adapter does today; it is the hook the remote-agents design builds on.
   if (result.web) {
     await openInBrowser(result.web)
     return { ok: true, url: result.web, web: true }
